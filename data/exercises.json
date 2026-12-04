@@ -825,6 +825,7 @@
   },
   {
     "id": "plank",
+    "harder": "abwheel",
     "name": "Plank",
     "pattern": "core",
     "muscles": ["abs"],
@@ -837,6 +838,7 @@
   },
   {
     "id": "sideplank",
+    "harder": "copen",
     "name": "Side plank",
     "pattern": "core",
     "muscles": ["abs"],
@@ -938,6 +940,7 @@
   },
   {
     "id": "hollow",
+    "harder": "lsit",
     "name": "Hollow body hold",
     "pattern": "core",
     "muscles": ["abs"],
@@ -1191,6 +1194,7 @@
   },
   {
     "id": "couch",
+    "static": true,
     "name": "Couch stretch",
     "pattern": "mob",
     "muscles": ["quads"],
@@ -1255,6 +1259,7 @@
   },
   {
     "id": "frog",
+    "static": true,
     "name": "Frog stretch",
     "pattern": "mob",
     "muscles": ["adductors", "glutes"],
@@ -1270,6 +1275,7 @@
   },
   {
     "id": "butterfly",
+    "static": true,
     "name": "Butterfly stretch",
     "pattern": "mob",
     "muscles": ["adductors"],
@@ -1285,6 +1291,7 @@
   },
   {
     "id": "pigeon",
+    "static": true,
     "name": "Pigeon stretch",
     "pattern": "mob",
     "muscles": ["glutes"],
@@ -1301,6 +1308,7 @@
   },
   {
     "id": "hamstretch",
+    "static": true,
     "name": "Half-kneeling hamstring stretch",
     "pattern": "mob",
     "muscles": ["hams"],
@@ -1332,6 +1340,7 @@
   },
   {
     "id": "squatassist",
+    "static": true,
     "name": "Assisted deep squat",
     "pattern": "mob",
     "muscles": ["quads", "glutes", "adductors"],
@@ -1347,6 +1356,7 @@
   },
   {
     "id": "deepsq",
+    "static": true,
     "name": "Deep squat hold",
     "pattern": "mob",
     "muscles": ["quads", "glutes"],
@@ -1373,6 +1383,7 @@
   },
   {
     "id": "childpose",
+    "static": true,
     "name": "Child’s pose",
     "pattern": "mob",
     "muscles": ["back"],

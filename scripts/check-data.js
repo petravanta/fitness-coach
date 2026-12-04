@@ -17,6 +17,7 @@ for (const x of exercises) {
   for (const option of x.equipment) for (const e of option) {
     if (!eq.has(e)) errors.push(`exercises.json: "${x.id}" needs equipment "${e}", which isn't in equipment.json`);
   }
+  if (x.harder && !exercises.some((y) => y.id === x.harder)) errors.push(`exercises.json: "${x.id}" names harder "${x.harder}", which isn't an exercise`);
   if (x.figure && !fig.has(x.figure)) errors.push(`exercises.json: "${x.id}" uses figure "${x.figure}", which isn't in figures.json`);
   if (x.strongReps && x.tracking !== 'bodyweight-reps') errors.push(`exercises.json: "${x.id}" has strongReps but isn't tracked as bodyweight-reps`);
   if (x.strongSeconds && x.tracking !== 'time') errors.push(`exercises.json: "${x.id}" has strongSeconds but isn't tracked as time`);
