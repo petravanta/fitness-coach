@@ -310,6 +310,8 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .tg b{text-align:right}
 .tg .small{text-align:right}
 .ex .ld{grid-column:3/span 2;font-size:12px;color:var(--faint)}
+.ex .progline,.progline{grid-column:3/span 2;font-size:13px;font-weight:600;color:var(--accent);display:block}
+.progbtn{margin-top:6px}
 .chart{position:relative}
 .chart svg{display:block;width:100%;height:auto;overflow:visible}
 .chart .grid{stroke:var(--line);stroke-width:1}
@@ -1167,8 +1169,17 @@ const planRole=r=>r==='look'||r==='sport'?'acc':r;
 function substitute(plan,bi,ii,id){
   const bl=plan.blocks[bi], it=bl&&bl.items[ii], x=BYID[id]; if(!it||!x||it.ex===id) return false;
   const d=dose(planRole(bl.role),x); d.sets=bl.role==='warm'?1:it.d.sets;
-  it.alts=[it.ex,...(it.alts||[]).filter(a=>a!==id)]; it.ex=id; it.d=d; return true;
+  it.alts=[it.ex,...(it.alts||[]).filter(a=>a!==id)]; it.ex=id; it.d=d; delete it.prog; return true;
 }
+// One tap from the hold-cap note: swap in the harder progression and remember why, so the plan can say what changed
+function progressItem(plan,bi,ii){
+  const it=plan.blocks[bi]&&plan.blocks[bi].items[ii], x=it&&BYID[it.ex]; if(!x) return null;
+  const sg=suggest(x,it.d); if(sg.kind!=='harder'||!sg.to) return null;
+  if(!substitute(plan,bi,ii,sg.to)) return null;
+  it.prog={from:x.id,best:sg.best,cap:sg.cap,side:!!x.side}; return BYID[sg.to];
+}
+function progBtn(sg,at){return sg&&sg.kind==='harder'&&sg.to?`<button class="btn sm primary progbtn" data-progress="${at}">Try ${esc(BYID[sg.to].n)}</button>`:''}
+function progLine(it){const f=it.prog&&BYID[it.prog.from]; return f?`<span class="progline">↑ Progressed from ${esc(f.n)}: you were holding ${it.prog.best}s${it.prog.side?' each side':''}, past the ${it.prog.cap}s cap.</span>`:''}
 function addBlock(plan,id){
   const x=BYID[id]; if(!x) return false;
   const role=x.p==='cond'?'cond':x.p==='power'?'power':x.main?'main':'acc', d=dose(role,x);
@@ -1275,8 +1286,8 @@ function suggest(x,d){
     // Mobility drills and conditioning intervals keep their set time: they don't progress by getting longer
     if(x.p==='mob'||x.p==='cond') return {t:d.secs||null,note:''};
     // Holds progress by 5s up to a cap (60s, or 45s each side), then by getting harder rather than longer
-    const best=Math.max(...L.sets.map(s=>s.t||0)),w=Math.max(...L.sets.map(s=>s.w||0))||null, cap=x.side?45:60, hx=x.harder&&BYID[x.harder], side=x.side?' each side':'';
-    if(best>=cap) return {w,t:cap,kind:'harder',note:hx?`You’re holding ${best}s${side}. Longer holds add little, so cap it at ${cap}s and try ${hx.n} next time (Swap).`:
+    const best=Math.max(...L.sets.map(s=>s.t||0)),w=Math.max(...L.sets.map(s=>s.w||0))||null, cap=x.side?45:60, hx=x.harder&&BYID[x.harder]&&avail(BYID[x.harder])?BYID[x.harder]:null, side=x.side?' each side':'';
+    if(best>=cap) return {w,t:cap,kind:'harder',to:hx?hx.id:null,best,cap,note:hx?`You’re holding ${best}s${side}, past the ${cap}s cap where longer holds stop adding much. The next step is ${hx.n}. Tap below to switch, or keep this at ${cap}s.`:
       x.std?`You’re holding ${best}s${side}. Keep it at ${cap}s and add weight instead.`:`You’re holding ${best}s${side}. Keep it at ${cap}s and make it harder: brace harder, longer lever, or slower breathing.`};
     if(away>21) return {w,t:best,note:`${wks} weeks since last time. Match your ${best}s before going longer.`};
     if(T&&T.kind==='stall') return {w,t:best,note:`Holding ${best}s for ${T.stuck} sessions. Keep the time and make it harder: slower breathing, or a tougher version.`};
@@ -1581,7 +1592,7 @@ function viewToday(){
           <span class="exbtns"><button class="btn sm ghost" data-swap="${bi}:${ii}" title="Swap for another exercise">Swap</button><button class="btn sm ghost xbtn" data-rmitem="${bi}:${ii}" aria-label="Remove ${esc(x.n)}" title="Remove">×</button></span>
           <span class="dose mono">${esc(doseTxt(x,it.d,ss?(ii===b.items.length-1?b.rest:0):b.rest))}</span>
           ${b.role==='warm'?'':`<span class="setrows">${Array.from({length:it.d.sets},(_,s)=>`<span><i>${s+1}</i>${esc(targetTxt(x,it.d,sg))}</span>`).join('')}</span>`}
-          ${sg&&sg.note?`<span class="sug">${esc(sg.note)}</span>`:''}
+          ${progLine(it)}${sg&&sg.note?`<span class="sug">${esc(sg.note)}${progBtn(sg,bi+':'+ii)?'<br>'+progBtn(sg,bi+':'+ii):''}</span>`:''}
           ${b.role==='warm'?'':`<span class="ld">${esc(lastDoneTxt(x.id))}</span>`}</div>`}).join('')}</div></article>`}).join('');
   return `<div class="stack">
     ${sum}
@@ -1646,7 +1657,8 @@ function viewRun(){
     <div class="runhead"><span class="figbox">${figure(x)}</span><div><button class="big-name" data-open="${x.id}">${esc(x.n)}</button><div class="small muted">${esc(lastDoneTxt(x.id))}</div></div></div>
     <div class="target">Target: ${esc(target)}${x.per&&x.t==='wr'?' <span class="small muted">(weight per hand)</span>':''}</div>
     ${c.b.role!=='warm'?lastTime(x):''}
-    ${sg.note&&c.b.role!=='warm'?`<p class="small muted">${esc(sg.note)}</p>`:''}
+    ${c.it.prog?`<p class="small">${progLine(c.it)}</p>`:''}
+    ${sg.note&&c.b.role!=='warm'?`<p class="small muted">${esc(sg.note)}</p>${loggedFor(c.it.ex).length?'':progBtn(sg,'run:'+c.st.b+':'+c.st.i)}`:''}
     <div class="steppers">${inputs}</div>
     ${usesBar(x)?`<p class="plates small" id="plates">${esc(platesFor(toDisp(dr.w)))}</p>`:''}
     ${c.b.role==='warm'?(prev.length?`<div class="setlog">${prev.map((l,i)=>`<span>${esc(setTxt(x,l))}</span>`).join('')}</div>`:''):runSets(c,x,sg)}
@@ -2024,7 +2036,7 @@ function renderDrawer(){
       planned=`<div class="panel stack planned"><h3>In today’s plan · ${esc(ROLE_NAME[b.role])}${ss?' · superset':''}</h3>
         <p class="mono">${esc(doseTxt(x,it.d,ss?(ii===b.items.length-1?b.rest:0):b.rest))}</p>
         ${b.role==='warm'?'':`<span class="setrows">${Array.from({length:it.d.sets},(_,s)=>`<span><i>${s+1}</i>${esc(targetTxt(x,it.d,sg))}</span>`).join('')}</span>`}
-        ${sg&&sg.note?`<p class="small muted">${esc(sg.note)}</p>`:''}
+        ${progLine(it)?`<p class="small">${progLine(it)}</p>`:''}${sg&&sg.note?`<p class="small muted">${esc(sg.note)}</p>${progBtn(sg,bi+':'+ii)}`:''}
         <div class="row"><button class="btn sm" data-swap="${bi}:${ii}">Swap</button><button class="btn sm ghost" data-rmitem="${bi}:${ii}">Remove from plan</button></div></div>`}}
   host.innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-label="${esc(x.n)}"><button class="x" data-close="1" aria-label="Close">×</button>
     <div><div class="drawerfig">${figure(x)}</div><div class="role">${esc(PAT[x.p])}</div><h2>${esc(x.n)}</h2><p class="small muted">${x.m.map(m=>MUS[m]).filter(Boolean).join(', ')} · ${esc(lastDoneTxt(x.id))}</p></div>
@@ -2238,6 +2250,9 @@ document.addEventListener('click',async e=>{
   if(d.rsets&&active){const bi=+d.rsets, b=active.plan.blocks[bi], n=b.items[0].d.sets+(+d.v),
     logged=Math.max(0,...active.steps.filter((st,j)=>st.b===bi&&active.log[j]).map(st=>st.s+1)); if(n<logged) return;
     editActive(pl=>setCount(pl,bi,n)); return}
+  if(d.progress){const run=d.progress.startsWith('run:'), [bi,ii]=d.progress.replace('run:','').split(':').map(Number);
+    if(run&&active){let hx=null; editActive(pl=>{hx=progressItem(pl,bi,ii); return !!hx}); if(hx){const c=curItem(); if(c&&c.st.b===bi&&c.st.i===ii){initDraft(); saveActive(); render()} toast(`Switched to ${hx.n}`)} return}
+    if(planCache){const hx=progressItem(planCache,bi,ii); if(hx){persist(); selected=null; toast(`Switched to ${hx.n}`); render()}} return}
   if(d.swap){const [bi,ii]=d.swap.split(':').map(Number); openPick({mode:'swap',where:'plan',b:bi,i:ii}); return}
   if(d.rmitem&&planCache){const [bi,ii]=d.rmitem.split(':').map(Number), x=BYID[planCache.blocks[bi].items[ii].ex]; if(removeItem(planCache,bi,ii)){persist();toast(`Removed ${x.n}`);render()} return}
   if(d.tpluse){useTemplate(d.tpluse); selected=null; render(); window.scrollTo(0,0); return}
