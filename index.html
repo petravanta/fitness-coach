@@ -419,11 +419,11 @@ const TRACK={wr:'Weight × reps',bw:'Bodyweight reps',time:'Time'};
 // std: estimated-max ÷ bodyweight that counts as "strong" (score 100); bwf: share of bodyweight moved; per: weight is per hand;
 // reps/base: reps or seconds that count as strong for bodyweight-only or timed holds
 function E(id,n,p,m,eq,t,o={}){return{id,n,p,m:m.split(' '),eq:eq.split('|').map(s=>s==='-'?[]:s.split('+')),t,q:(o.q||'').split(' ').filter(Boolean),c:o.c||[],
-  std:o.std||null,bwf:o.bwf||0,per:!!o.per,main:!!o.main,reps:o.reps||null,base:o.base||null,sub:o.sub||null,fig:o.fig||null,start:o.start||null,side:!!o.side}}
+  std:o.std||null,bwf:o.bwf||0,per:!!o.per,main:!!o.main,reps:o.reps||null,base:o.base||null,sub:o.sub||null,fig:o.fig||null,start:o.start||null,side:!!o.side,stat:!!o.stat,harder:o.harder||null}}
 // Exercises come from data/exercises.json; the readable field names there map onto the short ones the app uses
 const TRACK_ID={'weight-reps':'wr','bodyweight-reps':'bw',time:'time'}, ARM_ID={biceps:'bi',triceps:'tri'};
 const LIB=CATALOG.exercises.map(x=>E(x.id,x.name,x.pattern,x.muscles.join(' '),x.equipment.map(o=>o.length?o.join('+'):'-').join('|'),TRACK_ID[x.tracking],
-  {std:x.strongRatio,bwf:x.bodyweightShare,per:x.perHand,main:x.mainLift,reps:x.strongReps,base:x.strongSeconds,sub:ARM_ID[x.armFocus],fig:x.figure,start:x.startWeight,side:x.eachSide,q:(x.qualities||[]).join(' '),c:x.cues}));
+  {std:x.strongRatio,bwf:x.bodyweightShare,per:x.perHand,main:x.mainLift,reps:x.strongReps,base:x.strongSeconds,sub:ARM_ID[x.armFocus],fig:x.figure,start:x.startWeight,side:x.eachSide,stat:x.static,harder:x.harder,q:(x.qualities||[]).join(' '),c:x.cues}));
 let EX=LIB, BYID={};
 /* ----- Exercise figures: stick figures from data/figures.json, with the gear the exercise uses drawn at the hands ----- */
 const FIG=Object.fromEntries(CATALOG.figures.map(f=>[f.id,f]));
@@ -1014,7 +1014,8 @@ function agoTxt(t){
 const lastDoneTxt=id=>{const t=lastDoneMap()[id]; return t?'Last done '+agoTxt(t):'Not done yet'};
 function dose(role,x){
   const a=athletic(), r=state.profile.rest, mins=state.profile.ctx.minutes;
-  if(role==='warm') return {sets:1,secs:45,rest:0};
+  // Warm-up drills stay short: 30s a side or 40s, done once
+  if(role==='warm') return {sets:1,secs:x&&x.side?30:40,rest:0};
   if(x.t==='time'){
     if(x.p==='cond') return {sets:6,secs:30,rest:30};
     if(x.p==='carry') return {sets:3,secs:40,rest:60};
@@ -1043,6 +1044,8 @@ function scoreEx(x,role,ctx){
   if(role==='main'&&x.main) s+=2.5;
   if(p.cali) s+=isCali(x)?2.5:-1;
   if(role==='main'&&x.t==='time') s-=5;
+  // Warm-ups move: held stretches are for cool-downs and mobility routines
+  if(role==='warm'&&x.stat) s-=4;
   const dx=ctx.rec.ex[x.id]; if(dx!=null&&dx<2) s-=1.5;
   const dp=ctx.rec.pat[x.p]; s+=Math.min(dp==null?7:dp,7)*.2;
   // Training focus: emphasized areas come up more, maintained ones less
@@ -1093,7 +1096,7 @@ function buildPlan(seed){
   // warm-up: two mobility drills that suit today's sports
   const warmCtx={...ctx,q:{...q,mob:3}};
   const w1=pick(['mob'],'warm',warmCtx), w2=pick(['mob'],'warm',warmCtx);
-  const warm={role:'warm',pri:0,o:-2,rest:0,items:[w1,w2].filter(Boolean).map(it=>({...it,d:dose('warm')}))};
+  const warm={role:'warm',pri:0,o:-2,rest:0,items:[w1,w2].filter(Boolean).map(it=>({...it,d:dose('warm',BYID[it.ex])}))};
   if(warm.items.length) blocks.push(warm);
   specs.forEach(sp=>{
     const role=sp.r==='look'||sp.r==='sport'?'acc':sp.r;
@@ -1268,11 +1271,17 @@ function suggest(x,d){
   }
   // Beyond last time: the trend over recent sessions, how hard last time felt, and time away
   const T=trendOf(x), feel=L.feel, away=(Date.now()-new Date(L.ts).getTime())/DAY, wks=Math.round(away/7);
-  if(x.t==='time'){const best=Math.max(...L.sets.map(s=>s.t||0)),w=Math.max(...L.sets.map(s=>s.w||0))||null;
+  if(x.t==='time'){
+    // Mobility drills and conditioning intervals keep their set time: they don't progress by getting longer
+    if(x.p==='mob'||x.p==='cond') return {t:d.secs||null,note:''};
+    // Holds progress by 5s up to a cap (60s, or 45s each side), then by getting harder rather than longer
+    const best=Math.max(...L.sets.map(s=>s.t||0)),w=Math.max(...L.sets.map(s=>s.w||0))||null, cap=x.side?45:60, hx=x.harder&&BYID[x.harder], side=x.side?' each side':'';
+    if(best>=cap) return {w,t:cap,kind:'harder',note:hx?`You’re holding ${best}s${side}. Longer holds add little, so cap it at ${cap}s and try ${hx.n} next time (Swap).`:
+      x.std?`You’re holding ${best}s${side}. Keep it at ${cap}s and add weight instead.`:`You’re holding ${best}s${side}. Keep it at ${cap}s and make it harder: brace harder, longer lever, or slower breathing.`};
     if(away>21) return {w,t:best,note:`${wks} weeks since last time. Match your ${best}s before going longer.`};
     if(T&&T.kind==='stall') return {w,t:best,note:`Holding ${best}s for ${T.stuck} sessions. Keep the time and make it harder: slower breathing, or a tougher version.`};
     if(feel===4) return {w,t:best,note:`${best}s was all-out last time. Match it today.`};
-    return {w,t:best+5,note:`Last time ${best}s${w?' with '+wtxt(w):''}. Go 5s longer.`}}
+    return {w,t:Math.min(cap,best+5),note:`Last time ${best}s${w?' with '+wtxt(w):''}. Go ${Math.min(5,cap-best)}s longer.`}}
   const top=Math.max(...L.sets.map(s=>s.w||0)), atTop=L.sets.filter(s=>(s.w||0)===top), minR=Math.min(...atTop.map(s=>s.r||0)), maxR=Math.max(...L.sets.map(s=>s.r||0));
   if(x.t==='bw'){
     if(T&&T.kind==='stall') return {w:top||null,r:maxR,note:`Stuck at about ${maxR} reps for ${T.stuck} sessions. Keep the reps and lower slowly (3 seconds down) to break through.`};
