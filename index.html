@@ -241,7 +241,14 @@ body.is-dragging{user-select:none;-webkit-user-select:none;cursor:grabbing}
 .feel{display:flex;flex-direction:column;gap:6px;align-items:center;width:100%}
 .lastline{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;color:var(--muted)}
 .lastline b{color:var(--ink)}
-.plates{font-family:var(--f-mono);font-size:13px;background:var(--sunk);border-radius:8px;padding:6px 10px;align-self:flex-start}
+.plates{font-family:var(--f-mono);font-size:13px;background:var(--sunk);border-radius:8px;padding:6px 10px;align-self:flex-start;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.plates .chip{min-height:36px;font-family:var(--f-mono)}
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:6px 16px}
+.pairrow{display:flex;justify-content:space-between;align-items:center;gap:10px;border-bottom:1px solid var(--line);padding:4px 0}
+.pairrow select{min-height:40px}
+.loadchart summary{cursor:pointer;font-weight:600;min-height:40px;display:flex;align-items:center}
+.lrows{max-height:340px;overflow:auto;border-top:1px solid var(--line)}
+.lrow{display:grid;grid-template-columns:72px minmax(0,1fr);gap:12px;padding:6px 2px;border-bottom:1px solid var(--line)}
 .stepper.timer.sw #workClock,.stepper.timer.sw #workSide{color:var(--lv-learn)}
 @media (prefers-reduced-motion:no-preference){.slide-next{animation:slnext .2s ease-out}.slide-prev{animation:slprev .2s ease-out}
   @keyframes slnext{from{transform:translateX(40px);opacity:.3}}@keyframes slprev{from{transform:translateX(-40px);opacity:.3}}}
@@ -877,19 +884,46 @@ function setsSummary(x,sets){
 /* ----- Plates: what to load on each side of the bar ----- */
 // The option the person would use is the first one they have the equipment for
 const usesBar=x=>{if(x.t!=='wr') return false; const h=has(), o=x.eq.find(o=>o.every(e=>h.has(e)))||x.eq[0]; return o.includes('barbell')};
-function platesFor(total){
-  const P=state.profile.plates[U()], bar=+P.bar||0, list=[...P.list].map(Number).filter(v=>v>0).sort((a,b)=>b-a);
-  if(total==null||isNaN(total)) return '';
-  if(total<bar-.01) return `Less than the empty bar (${bar} ${U()})`;
-  const q=.05, T=Math.round((total-bar)/2/q); if(T<=0) return `Empty bar (${bar} ${U()})`;
-  if(!list.length) return '';
-  // Fewest plates that make the weight exactly; if none do, the closest lighter load
-  const coins=list.map(v=>Math.round(v/q)), dp=new Array(T+1).fill(Infinity), from=new Array(T+1).fill(-1); dp[0]=0;
-  for(let t=1;t<=T;t++) coins.forEach((c,i)=>{if(c<=t&&dp[t-c]+1<dp[t]){dp[t]=dp[t-c]+1;from[t]=i}});
-  let t=T; while(t>0&&dp[t]===Infinity) t--;
-  const out=[]; for(let k=t;k>0;k-=coins[from[k]]) out.push(list[from[k]]);
-  const made=Math.round((bar+2*t*q)*100)/100;
-  return (out.length?`Each side: ${out.join(' + ')}`:`Empty bar`)+(t<T?` · makes ${made} ${U()}, the closest you can load`:'');
+// How many pairs of each plate you have; a size with no count means "plenty"
+const PLENTY=99, PL_Q=.05, plPairs=(P,v)=>{const n=(P.pairs||{})[v]; return n==null?PLENTY:+n};
+const plFmt=v=>String(Math.round(v*100)/100);
+let plateCache=null;
+// Same number of plates: the one with bigger plates is quicker to load (25 + 5 rather than 15 + 15)
+const heavier=(a,b)=>{const x=[...a].sort((p,q)=>q-p), y=[...b].sort((p,q)=>q-p); for(let i=0;i<x.length;i++) if(x[i]!==y[i]) return x[i]>y[i]; return false};
+// Every weight you can load with your bar and plates, each with the fewest plates per side (heaviest first)
+function plateLoads(){
+  const u=U(), P=state.profile.plates[u], bar=+P.bar||0, list=[...P.list].map(Number).filter(v=>v>0).sort((a,b)=>b-a);
+  const key=u+'|'+bar+'|'+list.map(v=>v+':'+plPairs(P,v)).join(',');
+  if(plateCache&&plateCache.key===key) return plateCache;
+  const T=Math.round((u==='lb'?300:140)/PL_Q), best=new Array(T+1).fill(null); best[0]=[];
+  // Each plate pair is one item; "plenty" stops at as many as could fit, at most 12
+  list.forEach(v=>{const c=Math.round(v/PL_Q), n=Math.min(plPairs(P,v),Math.floor(T/c),12);
+    for(let k=0;k<n;k++) for(let t=T;t>=c;t--){const b=best[t-c]; if(b&&(!best[t]||b.length+1<best[t].length||b.length+1===best[t].length&&heavier([...b,v],best[t]))) best[t]=[...b,v]}});
+  const loads=[]; best.forEach((b,t)=>{if(b) loads.push({w:Math.round((bar+2*t*PL_Q)*100)/100,side:[...b].sort((p,q)=>q-p)})});
+  return plateCache={key,bar,loads};
+}
+// The loads at and around a total: exact when it can be made, otherwise the nearest lighter and heavier ones
+function plateFit(total){
+  const {loads}=plateLoads(); if(total==null||isNaN(total)) return null;
+  let lo=null, hi=null, ex=null;
+  for(const L of loads){if(Math.abs(L.w-total)<.01) ex=L; else if(L.w<total) lo=L; else if(!hi) hi=L}
+  return {ex,lo,hi};
+}
+const plSide=side=>side.length?side.map(plFmt).join(' + '):'nothing';
+// What the workout shows under the weight of a barbell lift
+function platesHtml(total){
+  const P=state.profile.plates[U()], bar=+P.bar||0, f=plateFit(total);
+  if(!f) return '';
+  if(f.ex) return f.ex.side.length?`Each side: <b>${esc(plSide(f.ex.side))}</b>`:`Empty bar (${plFmt(bar)} ${U()})`;
+  const pick=L=>`<button class="chip" data-loadw="${L.w}">${plFmt(L.w)} ${U()} · ${L.side.length?esc(plSide(L.side))+' a side':'empty bar'}</button>`;
+  const why=total<bar-.01?`Less than the empty bar (${plFmt(bar)} ${U()}).`:`${plFmt(total)} ${U()} can’t be made with your plates.`;
+  return `${why} Closest:</span> <span class="chips">${[f.lo,f.hi].filter(Boolean).map(pick).join('')}`;
+}
+// The +/− buttons on a barbell lift go to the next weight you can actually load
+function nextLoad(cur,dir){
+  const {loads}=plateLoads(); if(loads.length<2) return null;
+  const L=dir>0?loads.find(l=>l.w>cur+.01):[...loads].reverse().find(l=>l.w<cur-.01);
+  return L?L.w:null;
 }
 function setTxt(x,s){
   if(x.t==='time') return `${s.t||0}s${s.w?' · '+wtxt(s.w):''}`;
@@ -1660,7 +1694,7 @@ function viewRun(){
     ${c.it.prog?`<p class="small">${progLine(c.it)}</p>`:''}
     ${sg.note&&c.b.role!=='warm'?`<p class="small muted">${esc(sg.note)}</p>${loggedFor(c.it.ex).length?'':progBtn(sg,'run:'+c.st.b+':'+c.st.i)}`:''}
     <div class="steppers">${inputs}</div>
-    ${usesBar(x)?`<p class="plates small" id="plates">${esc(platesFor(toDisp(dr.w)))}</p>`:''}
+    ${usesBar(x)?`<div class="plates small" id="plates"><span>${platesHtml(toDisp(dr.w))}</span></div>`:''}
     ${c.b.role==='warm'?(prev.length?`<div class="setlog">${prev.map((l,i)=>`<span>${esc(setTxt(x,l))}</span>`).join('')}</div>`:''):runSets(c,x,sg)}
     <ul class="cues small">${x.c.map(q=>`<li>${esc(q)}</li>`).join('')}</ul>
     <button class="btn primary done-set" data-act="done">Done${c.b.role==='warm'?'':' set'}</button>
@@ -1952,11 +1986,18 @@ function viewSettings(){
 }
 
 function platesPanel(){
-  const P=state.profile.plates[U()], all=U()==='lb'?[55,45,35,25,10,5,2.5,1.25]:[25,20,15,10,5,2.5,2,1.25,1,0.5];
+  const u=U(), P=state.profile.plates[u], all=u==='lb'?[55,45,35,25,10,5,2.5,1.25]:[25,20,15,10,5,2.5,2,1.25,1,0.5];
+  const mine=P.list.map(Number).filter(v=>v>0).sort((a,b)=>b-a), {loads}=plateLoads();
+  const shown=loads.filter(l=>l.w<=(u==='lb'?495:225)), top=loads.length?loads[loads.length-1].w:0;
+  const steps=loads.slice(1).map((l,i)=>Math.round((l.w-loads[i].w)*100)/100), jump=steps.length?Math.min(...steps):0, gaps=steps.length?Math.max(...steps):0;
   return `<section class="panel stack"><h3>Barbell plates</h3>
-    <p class="small">During barbell lifts the workout shows which plates to put on each side. Tell it your bar and the plates your gym has (in ${U()}).</p>
-    <label class="field" style="max-width:180px">Bar (${U()})<input type="number" inputmode="decimal" data-platebar="1" value="${esc(P.bar)}"></label>
-    <div class="chips">${all.map(v=>`<button class="chip" data-plate="${v}" aria-pressed="${P.list.map(Number).includes(v)}">${v}</button>`).join('')}</div>
+    <p class="small">During barbell lifts the workout shows which plates to put on each side, and the weight buttons step to loads you can actually make. Tell it your bar and the plates your gym has (in ${u}).</p>
+    <label class="field" style="max-width:180px">Bar (${u})<input type="number" inputmode="decimal" data-platebar="1" value="${esc(P.bar)}"></label>
+    <div class="chips">${all.map(v=>`<button class="chip" data-plate="${v}" aria-pressed="${mine.includes(v)}">${v}</button>`).join('')}</div>
+    ${mine.length?`<div class="stack" style="gap:6px"><span class="field">Pairs of each plate</span><div class="pairs">${mine.map(v=>`<label class="pairrow"><span class="mono">${plFmt(v)} ${u}</span><select data-platepairs="${v}" aria-label="Pairs of ${plFmt(v)} ${u} plates">${opt([[PLENTY,'Plenty'],...[1,2,3,4,5,6,8,10].map(n=>[n,n+(n>1?' pairs':' pair')])],plPairs(P,v))}</select></label>`).join('')}</div>
+      <p class="small muted">One pair is one plate for each side. Leave it on Plenty at a gym; set real counts for a home rack.</p></div>`:''}
+    ${loads.length>1?`<p class="small">You can load <b>${plFmt(loads[0].w)}–${plFmt(top)} ${u}</b>. Smallest jump ${plFmt(jump)} ${u}${gaps>jump?`, but some jumps are up to ${plFmt(gaps)} ${u}`:''}.</p>
+    <details class="loadchart"><summary>Every load you can make</summary><div class="lrows">${shown.map(l=>`<div class="lrow"><b class="mono">${plFmt(l.w)}</b><span class="mono small">${l.side.length?esc(plSide(l.side)):'empty bar'}</span></div>`).join('')}</div>${shown.length<loads.length?`<p class="small muted">Up to ${plFmt(shown[shown.length-1].w)} ${u} shown.</p>`:''}</details>`:''}
   </section>`;
 }
 /* ----- Drawer: exercise detail or new exercise ----- */
@@ -2270,7 +2311,8 @@ document.addEventListener('click',async e=>{
   if(d.units){p.units=d.units;saveProfile();render();return}
   if(d.plate){const P=p.plates[U()], v=+d.plate; P.list=P.list.map(Number); toggle(P.list,v); saveProfile(); render(); return}
   if(d.exshow){exShow=d.exshow;render();return}
-  if(d.step&&active&&active.draft){const k=d.step, cur=k==='w'?toDisp(active.draft.w)||0:+(active.draft[k]||0), v=Math.max(0,Math.round((cur+(+d.v))*2)/2);
+  if(d.loadw&&active&&active.draft){active.draft.w=fromDisp(+d.loadw); saveActive(); const el=document.getElementById('dr-w'); if(el) el.value=toDisp(active.draft.w); showPlates(); return}
+  if(d.step&&active&&active.draft){const k=d.step, cur=k==='w'?toDisp(active.draft.w)||0:+(active.draft[k]||0), c=k==='w'&&document.getElementById('plates')&&curItem(active.k)?nextLoad(cur,+d.v):null, v=c!=null?c:Math.max(0,Math.round((cur+(+d.v))*2)/2);
     active.draft[k]=k==='w'?fromDisp(v):v; saveActive(); const el=document.getElementById('dr-'+k); if(el) el.value=k==='w'?toDisp(active.draft.w):v; showPlates(); return}
   if(d.delask){pendingDelete=d.delask;render();return}
   if(d.delcancel){pendingDelete=null;render();return}
@@ -2330,7 +2372,7 @@ document.addEventListener('click',async e=>{
   }
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selected){selected=null;render()}});
-function showPlates(){const el=document.getElementById('plates'); if(el&&active&&active.draft) el.textContent=platesFor(toDisp(active.draft.w))}
+function showPlates(){const el=document.getElementById('plates'); if(el&&active&&active.draft) el.innerHTML=`<span>${platesHtml(toDisp(active.draft.w))}</span>`}
 // Phone numpad: Enter moves to the next box, and after the last one brings the Done button into view (the keyboard may cover half the screen)
 document.addEventListener('keydown',e=>{
   if(e.key!=='Enter'||!e.target.matches||!e.target.matches('[data-draft]')) return;
@@ -2357,7 +2399,7 @@ document.addEventListener('input',e=>{
   const t=e.target, d=t.dataset;
   if(d.pickq&&picker){picker.q=t.value; const el=document.getElementById('picklist'); if(el) el.innerHTML=pickRows(); return}
   if(d.draft&&active&&active.draft){const v=t.value===''?null:+t.value; active.draft[d.draft]=d.draft==='w'?fromDisp(v):v; saveActive(); showPlates(); return}
-  if(d.platebar){const P=state.profile.plates[U()], v=+t.value; if(v>=0&&v<100){P.bar=v; saveProfile()} return}
+  if(d.platebar){const P=state.profile.plates[U()], v=+t.value; if(t.value!==''&&v>=0&&v<100){P.bar=v; saveProfile()} return}
   if(d.bias){const b={...bias(),[d.bias]:+t.value}, el=document.getElementById('bl-'+d.bias), tg=document.getElementById('biasTargets');
     if(el) el.textContent=BIAS_LV[+t.value]; t.setAttribute('aria-valuetext',BIAS_LV[+t.value]); if(tg) tg.innerHTML=targetsHtml(b); return}
   if(d.recspeed){const el=document.getElementById('recSpeedTxt'); if(el) el.textContent=REC_SPEED[+t.value][1]; return}
@@ -2368,6 +2410,8 @@ document.addEventListener('change',async e=>{
   if(d.ctx){p.ctx[d.ctx]=d.ctx==='minutes'?+t.value:t.value;saveProfile();render();return}
   if(d.rest){p.rest[d.rest]=+t.value;saveProfile();return}
   if(d.switchgap){p.switchGap=+t.value;saveProfile();return}
+  if(d.platebar){render();return}
+  if(d.platepairs){const P=p.plates[U()]; P.pairs=Object.assign({},P.pairs); if(+t.value>=PLENTY) delete P.pairs[d.platepairs]; else P.pairs[d.platepairs]=+t.value; saveProfile(); render(); return}
   if(d.balance){p.balance=+t.value;touchProfile();render();return}
   if(d.bias){p.focusBias[d.bias]=+t.value;touchProfile();render();return}
   if(d.recspeed){p.recSpeed=+t.value;saveProfile();render();{const el=document.getElementById('recovery'); if(el) el.scrollIntoView({block:'nearest'})}return}
