@@ -22,6 +22,17 @@ for (const x of exercises) {
   if (x.strongReps && x.tracking !== 'bodyweight-reps') errors.push(`exercises.json: "${x.id}" has strongReps but isn't tracked as bodyweight-reps`);
   if (x.strongSeconds && x.tracking !== 'time') errors.push(`exercises.json: "${x.id}" has strongSeconds but isn't tracked as time`);
 }
+// A figure's second pose must line up with its first one, point for point, so the app can move between them
+const pts = (l) => l.split(' ').length, cmds = (d) => d.replace(/[^A-Za-z]/g, '');
+for (const f of figures) {
+  if (!f.to) continue;
+  for (const [k, same] of [['lines', pts], ['far', pts], ['scene', cmds], ['dashed', cmds], ['hold', (p) => p.length]]) {
+    if (!f.to[k]) continue;
+    const a = f[k] || [];
+    if (a.length !== f.to[k].length) { errors.push(`figures.json: "${f.id}" has ${a.length} ${k} but ${f.to[k].length} in "to"`); continue; }
+    a.forEach((x, i) => { if (same(x) !== same(f.to[k][i])) errors.push(`figures.json: "${f.id}" ${k}[${i}] doesn't match its "to" pose (same number of points or the same path commands)`); });
+  }
+}
 const exIds = new Map(exercises.map((x) => [x.id, x])), sportIds = new Set(sports.map((s) => s.id));
 for (const r of routines) {
   for (const s of r.sports || []) if (!sportIds.has(s)) errors.push(`routines.json: "${r.id}" is for sport "${s}", which isn't in sports.json`);

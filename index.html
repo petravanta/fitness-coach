@@ -134,6 +134,7 @@ textarea{resize:vertical}
 .fig{display:block;width:100%;height:100%;overflow:visible}
 .fig .fb{fill:none;stroke:var(--ink);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
 .fig .fh{fill:var(--ink)}
+.fig .ff{stroke-opacity:.4}
 .fig .fl{stroke:var(--line);stroke-width:1}
 .fig .sc{fill:none;stroke:var(--faint);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .fig .dash{stroke-dasharray:2 2}
@@ -434,21 +435,42 @@ const TRACK_ID={'weight-reps':'wr','bodyweight-reps':'bw',time:'time'}, ARM_ID={
 const LIB=CATALOG.exercises.map(x=>E(x.id,x.name,x.pattern,x.muscles.join(' '),x.equipment.map(o=>o.length?o.join('+'):'-').join('|'),TRACK_ID[x.tracking],
   {std:x.strongRatio,bwf:x.bodyweightShare,per:x.perHand,main:x.mainLift,reps:x.strongReps,base:x.strongSeconds,sub:ARM_ID[x.armFocus],fig:x.figure,start:x.startWeight,side:x.eachSide,stat:x.static,harder:x.harder,q:(x.qualities||[]).join(' '),c:x.cues}));
 let EX=LIB, BYID={};
-/* ----- Exercise figures: stick figures from data/figures.json, with the gear the exercise uses drawn at the hands ----- */
+/* ----- Exercise figures: stick figures from data/figures.json, with the gear the exercise uses drawn at the hands.
+   Limbs on the far side of the body (`far`) are drawn first, in a lighter shade. A figure with a `to` pose cycles
+   between its two poses where animate is on (the detail drawer and the runner), unless the device asks for reduced motion. ----- */
 const FIG=Object.fromEntries(CATALOG.figures.map(f=>[f.id,f]));
 const FIG_BY_PAT={squat:'goblet',hinge:'hinge',single:'lunge',hpush:'pushup',vpush:'press',hpull:'row',vpull:'pullup',carry:'farmer',core:'plank',power:'jump',arms:'curl',calves:'calf',shoulder:'facepull',cond:'burpee',mob:'stretch'};
 const FIG_GEAR=['barbell','dumbbell','kettlebell','medball','cable','band'];
-function figure(x,cls='fig'){
+const FIG_STILL=matchMedia('(prefers-reduced-motion: reduce)');
+// One pose as a list of [tag, attributes]: props, far limbs, body, head, then gear. Both poses of a figure give the same list, so they can be tweened attribute by attribute.
+function figEls(f,P,g){
+  const H=P.hold||[], A=f.anchor||[46,3], els=[], el=(t,cls,a)=>els.push([t,Object.assign({class:cls},a)]);
+  (P.scene||[]).forEach(d=>el('path','sc',{d})); (P.dashed||[]).forEach(d=>el('path','sc dash',{d}));
+  (P.far||[]).forEach(l=>el('polyline','fb ff',{points:l}));
+  P.lines.forEach(l=>el('polyline','fb',{points:l}));
+  el('circle','fh',{cx:P.head[0],cy:P.head[1],r:3.6});
+  if(g==='barbell'&&H[0]){
+    if(f.gear==='bar-over'&&H[1]){el('path','gl',{d:`M${H[0][0]-8} ${H[0][1]}H${H[1][0]+8}`}); el('rect','gf',{x:H[0][0]-10,y:H[0][1]-4,width:3,height:8,rx:1}); el('rect','gf',{x:H[1][0]+7,y:H[1][1]-4,width:3,height:8,rx:1})}
+    else {el('circle','gp',{cx:H[0][0],cy:H[0][1],r:5}); el('circle','gf',{cx:H[0][0],cy:H[0][1],r:1.3})}}
+  else if(g==='dumbbell') H.forEach(([a,b])=>{el('path','gl',{d:`M${a-3.5} ${b}H${a+3.5}`}); el('rect','gf',{x:a-5.5,y:b-2.5,width:2.4,height:5,rx:.8}); el('rect','gf',{x:a+3.1,y:b-2.5,width:2.4,height:5,rx:.8})});
+  else if(g==='kettlebell'&&H[0]){const [a,b]=H[0]; el('path','gl',{d:`M${a-2.2} ${b+2}a2.2 2.4 0 0 1 4.4 0`}); el('circle','gf',{cx:a,cy:b+5,r:3.4})}
+  else if(g==='medball'&&H[0]) el('circle','gf',{cx:H[0][0],cy:H[0][1],r:4.2});
+  else if((g==='cable'||g==='band')&&H[0]){
+    if(f.gear==='band-between'&&H[1]) el('path','gb',{d:`M${H[0][0]} ${H[0][1]}H${H[1][0]}`});
+    else {el('path','gb',{d:`M${H[0][0]} ${H[0][1]}L${A[0]} ${A[1]}`}); if(g==='cable') el('circle','gf',{cx:A[0],cy:A[1],r:1.6})}}
+  return els;
+}
+// Out and back, with a short pause at each end
+const FIG_TIMING='dur="3s" repeatCount="indefinite" keyTimes="0;.12;.5;.62;1" calcMode="spline" keySplines=".45 0 .55 1;.45 0 .55 1;.45 0 .55 1;.45 0 .55 1"';
+function figure(x,cls='fig',animate=false){
   const f=FIG[x.fig]||FIG[FIG_BY_PAT[x.p]]; if(!f) return '';
   const h=has(), opts=[...x.eq.filter(o=>o.every(e=>h.has(e))),...x.eq], g=(()=>{for(const o of opts) for(const k of FIG_GEAR) if(o.includes(k)) return k; return null})();
-  const H=f.hold||[], A=f.anchor||[46,3]; let gear='';
-  if(g==='barbell'&&H[0]) gear=f.gear==='bar-over'&&H[1]?`<path d="M${H[0][0]-8} ${H[0][1]}H${H[1][0]+8}" class="gl"/><rect x="${H[0][0]-10}" y="${H[0][1]-4}" width="3" height="8" rx="1" class="gf"/><rect x="${H[1][0]+7}" y="${H[1][1]-4}" width="3" height="8" rx="1" class="gf"/>`
-    :`<circle cx="${H[0][0]}" cy="${H[0][1]}" r="5" class="gp"/><circle cx="${H[0][0]}" cy="${H[0][1]}" r="1.3" class="gf"/>`;
-  else if(g==='dumbbell') gear=H.map(([a,b])=>`<path d="M${a-3.5} ${b}H${a+3.5}" class="gl"/><rect x="${a-5.5}" y="${b-2.5}" width="2.4" height="5" rx=".8" class="gf"/><rect x="${a+3.1}" y="${b-2.5}" width="2.4" height="5" rx=".8" class="gf"/>`).join('');
-  else if(g==='kettlebell'&&H[0]){const [a,b]=H[0]; gear=`<path d="M${a-2.2} ${b+2}a2.2 2.4 0 0 1 4.4 0" class="gl"/><circle cx="${a}" cy="${b+5}" r="3.4" class="gf"/>`}
-  else if(g==='medball'&&H[0]) gear=`<circle cx="${H[0][0]}" cy="${H[0][1]}" r="4.2" class="gf"/>`;
-  else if((g==='cable'||g==='band')&&H[0]) gear=f.gear==='band-between'&&H[1]?`<path d="M${H[0][0]} ${H[0][1]}H${H[1][0]}" class="gb"/>`:`<path d="M${H[0][0]} ${H[0][1]}L${A[0]} ${A[1]}" class="gb"/>${g==='cable'?`<circle cx="${A[0]}" cy="${A[1]}" r="1.6" class="gf"/>`:''}`;
-  return `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><path d="M2 45.5H46" class="fl"/>${(f.scene||[]).map(d=>`<path d="${d}" class="sc"/>`).join('')}${(f.dashed||[]).map(d=>`<path d="${d}" class="sc dash"/>`).join('')}${f.lines.map(l=>`<polyline points="${l}" class="fb"/>`).join('')}<circle cx="${f.head[0]}" cy="${f.head[1]}" r="3.6" class="fh"/>${gear}</svg>`;
+  const a=figEls(f,f,g), b=animate&&f.to&&!FIG_STILL.matches?figEls(f,Object.assign({},f,f.to),g):null;
+  const out=a.map(([t,at],i)=>{
+    const tw=b?Object.keys(at).filter(k=>k!=='class'&&String(b[i][1][k])!==String(at[k])).map(k=>`<animate attributeName="${k}" values="${at[k]};${at[k]};${b[i][1][k]};${b[i][1][k]};${at[k]}" ${FIG_TIMING}/>`).join(''):'';
+    const attrs=Object.entries(at).map(([k,v])=>`${k}="${v}"`).join(' ');
+    return tw?`<${t} ${attrs}>${tw}</${t}>`:`<${t} ${attrs}/>`}).join('');
+  return `<svg class="${cls}" viewBox="0 0 48 48" aria-hidden="true"><path d="M2 45.5H46" class="fl"/>${out}</svg>`;
 }
 /* ----- Routines: warm-ups, mobility, stretching and bodyweight circuits you can start without a workout (data/routines.json) ----- */
 const ROUTINES=CATALOG.routines.map(r=>({id:r.id,n:r.name,kind:r.kind,sp:r.sports||[],about:r.about,rounds:r.rounds||1,rest:r.rest||0,
@@ -1688,7 +1710,7 @@ function viewRun(){
   const upcoming=[]; for(let j=A.k+1;j<A.steps.length&&upcoming.length<3;j++){if(!isOpen(j)) continue; const n=curItem(j).x.n; if(n!==x.n&&!upcoming.includes(n)) upcoming.push(n)}
   return `<div class="stack">${bar}${timerStrip()}<section class="runcard${slideCls()}" data-swipe="1">
     <div class="row" style="justify-content:space-between"><span class="role ${c.b.role}">${esc(label)}</span><span class="small muted">${setN}</span></div>
-    <div class="runhead"><span class="figbox">${figure(x)}</span><div><button class="big-name" data-open="${x.id}">${esc(x.n)}</button><div class="small muted">${esc(lastDoneTxt(x.id))}</div></div></div>
+    <div class="runhead"><span class="figbox">${figure(x,'fig',true)}</span><div><button class="big-name" data-open="${x.id}">${esc(x.n)}</button><div class="small muted">${esc(lastDoneTxt(x.id))}</div></div></div>
     <div class="target">Target: ${esc(target)}${x.per&&x.t==='wr'?' <span class="small muted">(weight per hand)</span>':''}</div>
     ${c.b.role!=='warm'?lastTime(x):''}
     ${c.it.prog?`<p class="small">${progLine(c.it)}</p>`:''}
@@ -2080,7 +2102,7 @@ function renderDrawer(){
         ${progLine(it)?`<p class="small">${progLine(it)}</p>`:''}${sg&&sg.note?`<p class="small muted">${esc(sg.note)}</p>${progBtn(sg,bi+':'+ii)}`:''}
         <div class="row"><button class="btn sm" data-swap="${bi}:${ii}">Swap</button><button class="btn sm ghost" data-rmitem="${bi}:${ii}">Remove from plan</button></div></div>`}}
   host.innerHTML=`<div class="scrim" data-close="1"></div><aside class="drawer" role="dialog" aria-label="${esc(x.n)}"><button class="x" data-close="1" aria-label="Close">×</button>
-    <div><div class="drawerfig">${figure(x)}</div><div class="role">${esc(PAT[x.p])}</div><h2>${esc(x.n)}</h2><p class="small muted">${x.m.map(m=>MUS[m]).filter(Boolean).join(', ')} · ${esc(lastDoneTxt(x.id))}</p></div>
+    <div><div class="drawerfig">${figure(x,'fig',true)}</div><div class="role">${esc(PAT[x.p])}</div><h2>${esc(x.n)}</h2><p class="small muted">${x.m.map(m=>MUS[m]).filter(Boolean).join(', ')} · ${esc(lastDoneTxt(x.id))}</p></div>
     ${planned}
     <div class="row"><button class="btn sm${fav?' primary':''}" data-fav="${x.id}">${fav?'★ Favorite':'☆ Add to favorites'}</button></div>
     ${x.c.length?`<div><h3>Cues</h3><ul>${x.c.map(q=>`<li>${esc(q)}</li>`).join('')}</ul></div>`:''}
