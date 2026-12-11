@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Exercise figures",
-  "description": "Small stick-figure drawings for exercises, on a 48 × 48 grid with the floor at y = 45 (x grows to the right, y grows downward). Exercises pick one with their `figure` field; several exercises can share a figure. The app draws the gear the exercise uses (barbell, dumbbell, kettlebell, med ball, cable or band) at the `hold` points.",
+  "description": "Small stick-figure drawings for exercises, on a 48 × 48 grid with the floor at y = 45 (x grows to the right, y grows downward). Exercises pick one with their `figure` field; several exercises can share a figure. The app draws the gear the exercise uses (barbell, dumbbell, kettlebell, med ball, cable or band) at the `hold` points. Limbs on the far side of the body go in `far` and are drawn lighter, behind the body. A figure with a `to` pose cycles between its two poses in the exercise details and the workout runner.",
   "$defs": {
     "point": {
       "type": "array",
@@ -17,6 +17,10 @@
       "type": "string",
       "pattern": "^[MLHVCZAmlhvcza0-9 .,-]+$",
       "description": "SVG path data using only M, L, H, V, C, A and Z commands."
+    },
+    "polyline": {
+      "type": "string",
+      "pattern": "^\\d+(\\.\\d+)?,\\d+(\\.\\d+)?( \\d+(\\.\\d+)?,\\d+(\\.\\d+)?)+$"
     }
   },
   "type": "array",
@@ -42,10 +46,16 @@
         "type": "array",
         "minItems": 1,
         "items": {
-          "type": "string",
-          "pattern": "^\\d+(\\.\\d+)?,\\d+(\\.\\d+)?( \\d+(\\.\\d+)?,\\d+(\\.\\d+)?)+$"
+          "$ref": "#/$defs/polyline"
         },
         "description": "Body and limbs, each a polyline of x,y points separated by spaces."
+      },
+      "far": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/polyline"
+        },
+        "description": "Limbs on the far side of the body, drawn lighter and behind it. Same format as lines."
       },
       "hold": {
         "type": "array",
@@ -79,6 +89,46 @@
           "$ref": "#/$defs/path"
         },
         "description": "Dashed lines, for example the arc of a jump."
+      },
+      "to": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "The other end of the movement. The figure moves between its pose and this one, and back. Give only what moves: each list must have as many entries as the one it replaces, each line as many points, and each scene or dashed path the same commands. Leave it out for holds that don't move.",
+        "properties": {
+          "head": {
+            "$ref": "#/$defs/point"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/polyline"
+            }
+          },
+          "far": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/polyline"
+            }
+          },
+          "hold": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/point"
+            }
+          },
+          "scene": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/path"
+            }
+          },
+          "dashed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/path"
+            }
+          }
+        }
       }
     }
   }
