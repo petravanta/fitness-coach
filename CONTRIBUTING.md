@@ -50,7 +50,7 @@ Routine ids are part of links from other apps (`fitness-coach/#routine=pre-skate
 
 ## Add or change an exercise drawing
 
-Each exercise can name a drawing with `"figure"`. Drawings live in [`data/figures.json`](data/figures.json) and are explained in [`data/schema/figures.schema.json`](data/schema/figures.schema.json): a stick figure on a 48 × 48 grid (head, limbs as lines of x,y points, and where the hands hold the weight). The app adds the gear the exercise uses, so one drawing works for the barbell and dumbbell versions. Several exercises can share a drawing, and an exercise without one gets a drawing for its movement pattern. Put the far-side arm or leg in `far` so it's drawn lighter, behind the body. Add a `to` pose, the other end of the movement, and the drawing moves between the two in the exercise details and the workout runner: list only what moves, with the same number of lines and points as the first pose (`node scripts/check-data.js` checks this). Holds like a plank can leave `to` out and stay still.
+Each exercise can name a drawing with `"figure"`. Drawings live in [`data/figures.json`](data/figures.json) and are explained in [`data/schema/figures.schema.json`](data/schema/figures.schema.json): a stick figure on a 48 × 48 grid (head, limbs as lines of x,y points, and where the hands hold the weight). The app adds the gear the exercise uses, so one drawing works for the barbell and dumbbell versions. Several exercises can share a drawing, and an exercise without one gets a drawing for its movement pattern. Put the far-side arm or leg in `far` so it's drawn lighter, behind the body. Add a `to` pose, the other end of the movement, and the drawing moves between the two in the exercise details and the workout runner: list only what moves, with the same number of lines and points as the first pose (`node scripts/check-data.js` checks this). Holds like a plank can leave `to` out and stay still. Side-view drawings mostly face left; whichever way one faces, keep knees, toes and reaches pointing that way in both poses.
 
 ## Add a sport or a piece of equipment
 
@@ -66,5 +66,7 @@ Anything you can describe with the existing fields is data. A new movement patte
 node scripts/check-data.js     # unique ids, equipment and figures exist
 npx ajv-cli@5 validate --spec=draft2020 -s data/schema/exercises.schema.json -d data/exercises.json
 npx ajv-cli@5 validate --spec=draft2020 -s data/schema/routines.schema.json -d data/routines.json
+npx ajv-cli@5 validate --spec=draft2020 -s data/schema/figures.schema.json -d data/figures.json
+node scripts/figure-sheet.js . figures.png   # every drawing, start pose → end pose, to check they face and move the right way
 python3 -m http.server         # then open http://localhost:8000
 ```
