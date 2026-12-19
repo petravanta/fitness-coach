@@ -31,6 +31,7 @@
   },
   {
     "id": "goblet",
+    "harder": "fsquat",
     "name": "Goblet squat",
     "pattern": "squat",
     "muscles": ["quads", "glutes"],
@@ -47,6 +48,7 @@
   },
   {
     "id": "dbfsquat",
+    "harder": "fsquat",
     "name": "Dumbbell front squat",
     "pattern": "squat",
     "muscles": ["quads", "glutes", "abs"],
@@ -145,6 +147,7 @@
   },
   {
     "id": "dbrdl",
+    "harder": "rdl",
     "name": "Dumbbell Romanian deadlift",
     "pattern": "hinge",
     "muscles": ["hams", "glutes", "back"],
@@ -174,6 +177,7 @@
   },
   {
     "id": "dbhipthrust",
+    "harder": "hipthrust",
     "name": "Dumbbell hip thrust",
     "pattern": "hinge",
     "muscles": ["glutes", "hams"],
@@ -223,6 +227,7 @@
   },
   {
     "id": "bridge",
+    "harder": "dbhipthrust",
     "name": "Glute bridge",
     "pattern": "hinge",
     "muscles": ["glutes", "hams"],
@@ -255,6 +260,7 @@
   },
   {
     "id": "bss",
+    "harder": "skatersq",
     "name": "Bulgarian split squat",
     "pattern": "single",
     "muscles": ["quads", "glutes"],
@@ -272,6 +278,7 @@
   },
   {
     "id": "lunge",
+    "harder": "bss",
     "name": "Walking lunge",
     "pattern": "single",
     "muscles": ["quads", "glutes"],
@@ -289,6 +296,7 @@
   },
   {
     "id": "dbrevlunge",
+    "harder": "bss",
     "name": "Dumbbell reverse lunge",
     "pattern": "single",
     "muscles": ["quads", "glutes"],
@@ -306,6 +314,7 @@
   },
   {
     "id": "stepup",
+    "harder": "lunge",
     "name": "Step-up",
     "pattern": "single",
     "muscles": ["quads", "glutes"],
@@ -319,6 +328,7 @@
   },
   {
     "id": "latlunge",
+    "harder": "cossack",
     "name": "Lateral lunge",
     "pattern": "single",
     "muscles": ["quads", "glutes", "adductors"],
@@ -336,6 +346,7 @@
   },
   {
     "id": "skatersq",
+    "harder": "pistol",
     "name": "Skater squat",
     "pattern": "single",
     "muscles": ["quads", "glutes"],
@@ -387,6 +398,173 @@
     ]
   },
   {
+    "id": "clamshell",
+    "harder": "sidelegraise",
+    "name": "Clamshell",
+    "pattern": "hips",
+    "muscles": ["abductors", "glutes"],
+    "equipment": [["band"], []],
+    "tracking": "bodyweight-reps",
+    "figure": "clamshell",
+    "qualities": ["lat"],
+    "eachSide": true,
+    "cues": [
+      "Lie on your side, knees bent, heels together",
+      "Open the top knee without rolling the hips back",
+      "Pause at the top, lower slowly"
+    ]
+  },
+  {
+    "id": "sidelegraise",
+    "harder": "spabduct",
+    "name": "Side-lying leg raise",
+    "pattern": "hips",
+    "muscles": ["abductors", "glutes"],
+    "equipment": [[], ["band"]],
+    "tracking": "bodyweight-reps",
+    "figure": "sidelegraise",
+    "qualities": ["lat"],
+    "eachSide": true,
+    "cues": [
+      "Top leg straight, toes pointing forward, not up",
+      "Lift from the side of the hip, heel leads slightly back",
+      "Lower slowly, don’t let it drop"
+    ]
+  },
+  {
+    "id": "spabduct",
+    "name": "Side plank leg raise",
+    "pattern": "hips",
+    "muscles": ["abductors", "abs"],
+    "equipment": [[]],
+    "tracking": "bodyweight-reps",
+    "figure": "spabduct",
+    "qualities": ["lat", "core"],
+    "strongReps": 15,
+    "bodyweightShare": 0.3,
+    "eachSide": true,
+    "cues": [
+      "Hold a side plank, hips high",
+      "Raise the top leg without the hips sagging",
+      "Start from your knees if you need to"
+    ]
+  },
+  {
+    "id": "latwalk",
+    "name": "Banded lateral walk",
+    "pattern": "hips",
+    "muscles": ["abductors", "glutes"],
+    "equipment": [["band"]],
+    "tracking": "bodyweight-reps",
+    "figure": "latwalk",
+    "qualities": ["lat"],
+    "eachSide": true,
+    "cues": [
+      "Band above the knees or at the ankles",
+      "Quarter squat, chest up, toes forward",
+      "Step wide and slow, never let the feet snap together"
+    ]
+  },
+  {
+    "id": "cableabd",
+    "name": "Cable hip abduction",
+    "pattern": "hips",
+    "muscles": ["abductors", "glutes"],
+    "equipment": [["cable"], ["band"]],
+    "tracking": "weight-reps",
+    "figure": "cableabd",
+    "qualities": ["lat"],
+    "startWeight": 5,
+    "eachSide": true,
+    "cues": [
+      "Cuff on the far ankle, hold the machine for balance",
+      "Sweep the leg out to the side, toes forward",
+      "Stand tall, don’t lean away"
+    ]
+  },
+  {
+    "id": "abdmachine",
+    "name": "Hip abduction machine",
+    "pattern": "hips",
+    "muscles": ["abductors", "glutes"],
+    "equipment": [["hipmachine"]],
+    "tracking": "weight-reps",
+    "figure": "abdmachine",
+    "startWeight": 30,
+    "cues": [
+      "Sit tall, pads on the outside of the knees",
+      "Push the knees apart, pause wide",
+      "Control the return, don’t let the stack slam"
+    ]
+  },
+  {
+    "id": "sideadd",
+    "harder": "copenshort",
+    "name": "Side-lying adductor raise",
+    "pattern": "hips",
+    "muscles": ["adductors"],
+    "equipment": [[]],
+    "tracking": "bodyweight-reps",
+    "figure": "sideadd",
+    "qualities": ["lat"],
+    "eachSide": true,
+    "cues": [
+      "Lie on your side, top foot planted in front",
+      "Lift the bottom leg, straight, from the inner thigh",
+      "Pause at the top, lower slowly"
+    ]
+  },
+  {
+    "id": "copenshort",
+    "harder": "copen",
+    "name": "Short-lever Copenhagen plank",
+    "pattern": "hips",
+    "muscles": ["adductors", "abs"],
+    "equipment": [["bench"]],
+    "tracking": "time",
+    "figure": "copenshort",
+    "qualities": ["lat", "core"],
+    "strongSeconds": 60,
+    "eachSide": true,
+    "cues": [
+      "Top knee on the bench, inside of the knee pressing down",
+      "Lift the hips into a straight line",
+      "When 45 s is easy, move to the foot on the bench"
+    ]
+  },
+  {
+    "id": "cableadd",
+    "name": "Cable hip adduction",
+    "pattern": "hips",
+    "muscles": ["adductors"],
+    "equipment": [["cable"], ["band"]],
+    "tracking": "weight-reps",
+    "figure": "cableadd",
+    "qualities": ["lat"],
+    "startWeight": 5,
+    "eachSide": true,
+    "cues": [
+      "Cuff on the near ankle, stand side-on to the cable",
+      "Sweep the leg in and across the standing leg",
+      "Slow on the way back out"
+    ]
+  },
+  {
+    "id": "addmachine",
+    "name": "Hip adduction machine",
+    "pattern": "hips",
+    "muscles": ["adductors"],
+    "equipment": [["hipmachine"]],
+    "tracking": "weight-reps",
+    "figure": "addmachine",
+    "startWeight": 30,
+    "cues": [
+      "Sit tall, pads on the inside of the knees",
+      "Squeeze the knees together, pause",
+      "Open slowly, only as wide as is comfortable"
+    ]
+  },
+  {
     "id": "bench",
     "name": "Bench press",
     "pattern": "hpush",
@@ -433,6 +611,7 @@
   },
   {
     "id": "pushup",
+    "harder": "archer",
     "name": "Push-up",
     "pattern": "hpush",
     "muscles": ["chest", "arms", "abs"],
@@ -634,6 +813,7 @@
   },
   {
     "id": "invrow",
+    "harder": "chinup",
     "name": "Inverted row",
     "pattern": "hpull",
     "muscles": ["back", "arms", "abs"],
@@ -665,6 +845,7 @@
   },
   {
     "id": "chinup",
+    "harder": "pullup",
     "name": "Chin-up",
     "pattern": "vpull",
     "muscles": ["back", "arms"],
@@ -679,6 +860,7 @@
   },
   {
     "id": "pulldown",
+    "harder": "chinup",
     "name": "Lat pulldown",
     "pattern": "vpull",
     "muscles": ["back", "arms"],
@@ -838,10 +1020,10 @@
   },
   {
     "id": "sideplank",
-    "harder": "copen",
+    "harder": "copenshort",
     "name": "Side plank",
     "pattern": "core",
-    "muscles": ["abs"],
+    "muscles": ["abs", "abductors"],
     "equipment": [[]],
     "tracking": "time",
     "figure": "sideplank",
@@ -854,7 +1036,7 @@
     "id": "copen",
     "name": "Copenhagen plank",
     "pattern": "core",
-    "muscles": ["abs", "adductors"],
+    "muscles": ["adductors", "abs"],
     "equipment": [["bench"]],
     "tracking": "time",
     "figure": "copen",
@@ -869,6 +1051,7 @@
   },
   {
     "id": "deadbug",
+    "harder": "hollow",
     "name": "Dead bug",
     "pattern": "core",
     "muscles": ["abs"],
@@ -997,7 +1180,7 @@
     "id": "bound",
     "name": "Skater bound",
     "pattern": "power",
-    "muscles": ["glutes", "quads"],
+    "muscles": ["glutes", "quads", "abductors"],
     "equipment": [[]],
     "tracking": "bodyweight-reps",
     "figure": "bound",

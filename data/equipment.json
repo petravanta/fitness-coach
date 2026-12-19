@@ -19,5 +19,6 @@
   {"id": "rower", "name": "Rowing machine"},
   {"id": "bike", "name": "Bike or air bike"},
   {"id": "jumprope", "name": "Jump rope"},
-  {"id": "sled", "name": "Sled"}
+  {"id": "sled", "name": "Sled"},
+  {"id": "hipmachine", "name": "Hip abduction/adduction machine"}
 ]
