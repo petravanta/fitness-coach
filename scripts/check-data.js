@@ -22,6 +22,14 @@ for (const x of exercises) {
   if (x.strongReps && x.tracking !== 'bodyweight-reps') errors.push(`exercises.json: "${x.id}" has strongReps but isn't tracked as bodyweight-reps`);
   if (x.strongSeconds && x.tracking !== 'time') errors.push(`exercises.json: "${x.id}" has strongSeconds but isn't tracked as time`);
 }
+// Harder links make ladders on the Exercises tab, so following them must always end
+for (const x of exercises) {
+  const seen = new Set([x.id]);
+  for (let y = x; y && y.harder; y = exercises.find((z) => z.id === y.harder)) {
+    if (seen.has(y.harder)) { errors.push(`exercises.json: following "harder" from "${x.id}" loops back to "${y.harder}"`); break; }
+    seen.add(y.harder);
+  }
+}
 // A figure's second pose must line up with its first one, point for point, so the app can move between them
 const pts = (l) => l.split(' ').length, cmds = (d) => d.replace(/[^A-Za-z]/g, '');
 for (const f of figures) {
