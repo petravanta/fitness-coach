@@ -432,7 +432,7 @@ let state={profile:defaultProfile(),sessions:[],deleted:[]}, active=null, planCa
 let mode='loading';
 rebuildLibrary();
 function setSaveState(t){document.getElementById('saveState').textContent=t}
-function persist(){state.active=active; state.plan=planCache; if(mode==='ready') store.save({profile:state.profile,sessions:state.sessions,deleted:state.deleted,active,plan:planCache})}
+function persist(){if(planCache) planCache.at=Date.now(); state.active=active; state.plan=planCache; if(mode==='ready') store.save({profile:state.profile,sessions:state.sessions,deleted:state.deleted,active,plan:planCache})}
 function saveProfile(){state.profile.updatedAt=new Date().toISOString();persist()}
 function touchProfile(){state.profile.examples=false;saveProfile()}
 function useData(d){state={profile:fixProfile(d.profile||{}),sessions:Array.isArray(d.sessions)?d.sessions:[],deleted:d.deleted||[]}; active=d.active||null; planCache=d.plan||null; rebuildLibrary()}
@@ -443,7 +443,7 @@ function mergeData(a,b){
   const pa=a.profile, pb=b.profile, profile=pa&&(!pb||(pa.updatedAt||'')>=(pb.updatedAt||''))?pa:pb||{};
   let act=[a.active,b.active].filter(Boolean).sort((x,y)=>(y.upd||0)-(x.upd||0))[0]||null;
   if(act&&by.has(act.id)) act=null;
-  return {profile:fixProfile(profile),sessions:[...by.values()].sort((x,y)=>x.ts<y.ts?-1:1),deleted:[...del],active:act,plan:a.plan||b.plan||null};
+  return {profile:fixProfile(profile),sessions:[...by.values()].sort((x,y)=>x.ts<y.ts?-1:1),deleted:[...del],active:act,plan:[a.plan,b.plan].filter(Boolean).sort((x,y)=>(y.at||0)-(x.at||0))[0]||null};
 }
 /* ===== Google sign-in shared by petravanta's apps =====
    Canonical copy: https://github.com/petravanta/general/blob/main/shared/google-token.js (see STANDARDS.md, "Staying connected to Google Drive").
@@ -503,7 +503,7 @@ function DriveStore(o){
   const API='https://www.googleapis.com';
   const get=k=>{try{return JSON.parse(localStorage.getItem(o.key+'.'+k)||'null')}catch(e){return null}};
   const put=(k,v)=>{try{v==null?localStorage.removeItem(o.key+'.'+k):localStorage.setItem(o.key+'.'+k,JSON.stringify(v));return true}catch(e){return false}};
-  const S={problem:null,retry:0,token:null,exp:0,email:get('email')||'',fileId:get('file'),folderId:get('folder'),known:!!get('known'),data:null,stale:false,busy:false,err:null,last:null,timer:null,ask:0};
+  const S={problem:null,retry:0,token:null,exp:0,email:get('email')||'',fileId:get('file'),folderId:get('folder'),known:!!get('known'),data:null,stale:false,busy:false,err:null,last:null,timer:null,ask:0,rev:0,again:false};
   // The app's own token from before tokens were shared; good until it runs out
   const t=get('token'); if(t&&t.exp>Date.now()){S.token=t.token;S.exp=t.exp} put('token',null);
   if(S.known){const c=get('copy')||get('pending'); if(c){S.data=c; S.stale=true}}
@@ -604,6 +604,9 @@ function DriveStore(o){
     const hit=(await list(`${name} and ${qs(dir)} in parents`))[0]||(await list(name))[0];
     S.fileId=hit?hit.id:null; put('file',S.fileId); if(S.fileId) await tidy(S.fileId); return S.fileId;
   }
+  // Safety net: before this browser writes over Drive's copy with a merge, keep that copy here (backup()), so a bad
+  // merge can be undone. Drive also keeps about 30 days of the file's earlier versions (File → Manage versions).
+  const keep=remote=>{if(remote) put('backup',{at:new Date().toISOString(),data:remote})};
   async function read(){const id=await find(); return id?(await call(`/drive/v3/files/${id}?alt=media`)).json():null}
   async function write(data){
     const body=JSON.stringify({app:o.app,saved:new Date().toISOString(),...data}), up=id=>call(`/upload/drive/v3/files/${id}?uploadType=media`,{method:'PATCH',headers:{'Content-Type':'application/json'},body});
@@ -616,26 +619,34 @@ function DriveStore(o){
       body:`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`})).json();
     S.fileId=j.id; put('file',j.id);
   }
-  // Data opened from this browser's copy may be behind Drive's: merge Drive's in before writing over it
+  // Merge Drive's copy in before every write, never only when this browser's copy is known to be old. A tab or
+  // installed app can sit open for days while another device saves (a workout, a note); when it later saves, it has to
+  // add to what Drive has rather than write its older copy over it. One small read per save is the price.
   async function catchUp(){
-    if(!S.stale) return;
     const remote=await read(); S.stale=false;
     if(!remote) return;
-    const before=JSON.stringify(S.data); S.data=o.merge(remote,S.data); put('copy',S.data);
-    if(JSON.stringify(S.data)!==before) try{o.onRemote&&o.onRemote(S.data)}catch(e){}
+    const before=JSON.stringify(S.data), merged=o.merge(remote,S.data);
+    if(JSON.stringify(merged)===before) return;
+    keep(remote); S.data=merged; put('copy',S.data);
+    try{o.onRemote&&o.onRemote(S.data)}catch(e){}
   }
+  // S.rev counts save() calls, so a save that lands while a write is on its way is written next, not dropped
   async function flush(){
-    clearTimeout(S.timer); if(!S.data||S.busy) return;
+    clearTimeout(S.timer); if(!S.data) return;
+    if(S.busy){S.again=true; return}
     if(!live()){note();return}
-    S.busy=true; note();
-    try{await catchUp(); await write(S.data); S.err=null; S.problem=null; S.last=new Date(); S.retry=0; put('pending',null)}
+    S.busy=true; S.again=false; note(); const rev=S.rev;
+    try{
+      await catchUp(); await write(S.data); S.err=null; S.problem=null; S.last=new Date(); S.retry=0;
+      if(S.rev===rev) put('pending',null); else S.again=true;
+    }
     catch(e){
       S.err=e.code==='expired'?null:e.code==='offline'?'offline':'error';
       // Drive was busy or failed: try again by itself, 30 s, then 1, 2, 4, up to 5 minutes apart
       const again=!!AGAIN[kind(e)]; if(again){S.retry=Math.min((S.retry||15000)*2,300000); clearTimeout(S.timer); S.timer=setTimeout(flush,S.retry)}
-      S.problem=explain(e,again?S.retry:0);
+      S.problem=explain(e,again?S.retry:0); S.again=false;
     }
-    finally{S.busy=false; note()}
+    finally{S.busy=false; note(); if(S.again){S.again=false; clearTimeout(S.timer); S.timer=setTimeout(flush,500)}}
   }
   // Load: Drive's copy, merged with any changes this browser hadn't saved yet. Creates the file on first use.
   async function load(interactive){
@@ -645,7 +656,7 @@ function DriveStore(o){
     try{
       const remote=await read();
       let data=remote?o.merge(remote,o.empty()):o.empty();
-      if(pending) data=o.merge(pending,data);
+      if(pending){keep(remote); data=o.merge(pending,data)}
       S.data=data; S.stale=false; S.err=null; S.problem=null; S.last=new Date(); put('copy',data);
       if(!remote||pending){await write(data); put('pending',null)}
       return data;
@@ -661,10 +672,10 @@ function DriveStore(o){
     try{const r=await read(); if(!r) return false; const before=JSON.stringify(S.data); S.data=o.merge(r,S.data); S.stale=false; S.problem=null; put('copy',S.data); return JSON.stringify(S.data)!==before}
     catch(e){return false}
   }
-  function save(data){S.data=data; put('copy',data); if(!put('pending',data)) {/* storage full or blocked: Drive still gets it */} clearTimeout(S.timer); S.timer=setTimeout(flush,1500); note()}
+  function save(data){S.data=data; S.rev++; put('copy',data); if(!put('pending',data)) {/* storage full or blocked: Drive still gets it */} clearTimeout(S.timer); S.timer=setTimeout(flush,1500); note()}
   function signOut(){
     GoogleToken.forget(S.email);
-    S.token=null; S.exp=0; S.data=null; S.stale=false; S.problem=null; S.email=''; ['known','file','folder','moved','pending','copy','email'].forEach(k=>put(k,null)); S.known=false; note();
+    S.token=null; S.exp=0; S.data=null; S.stale=false; S.problem=null; S.email=''; ['known','file','folder','moved','pending','copy','email','backup'].forEach(k=>put(k,null)); S.known=false; note();
   }
   // Tokens last an hour. Renew on a tap when it is close to running out or gone, then save anything waiting.
   document.addEventListener('click',e=>{
@@ -687,9 +698,10 @@ function DriveStore(o){
     if(waiting) return 'Saving to Google Drive…';
     return 'Saved to Google Drive'+(S.last?' · '+S.last.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'');
   }
+  // backup(): {at, data}, Drive's copy from just before this browser last merged into it, or null
   // folder(): the id of petravanta/<App name>/, made if missing, for anything else the app saves to Drive (Google Docs, photos)
   // problem: null when all is well, else {kind, text, status, reason, message, retrying, retryAt, at} (STANDARDS.md, "When Google Drive says no")
-  return {load,save,flush,refresh,signIn,signOut,status,live,folder:home,explain,get problem(){return S.problem},
+  return {load,save,flush,refresh,signIn,signOut,status,live,folder:home,explain,backup:()=>get('backup'),get problem(){return S.problem},
     get data(){return S.data}, get known(){return S.known}, get configured(){return !!o.clientId}, get file(){return o.file},
     get needsTap(){return !!S.data&&!live()}};
 }
