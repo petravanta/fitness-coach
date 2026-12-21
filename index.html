@@ -400,7 +400,7 @@ function rtSecs(r,h){const one=rtSteps(r,h).reduce((t,s)=>{const k=BYID[s.ex].si
 function rtStepTxt(s){const x=BYID[s.ex]; return (s.secs?s.secs+'s':s.reps+' reps')+sideTxt(x)}
 // A routine runs in the same runner as a workout: one block, done once through, or a circuit of rounds
 function routinePlan(r){
-  const items=rtSteps(r).map(s=>({ex:s.ex,alts:[],d:s.secs?{sets:r.rounds,secs:s.secs,rest:0}:{sets:r.rounds,reps:[s.reps,s.reps],rest:0}}));
+  const items=rtSteps(r).map(s=>({ex:s.ex,d:s.secs?{sets:r.rounds,secs:s.secs,rest:0}:{sets:r.rounds,reps:[s.reps,s.reps],rest:0}}));
   const block=r.rounds>1?{role:'acc',label:'Circuit',pri:0,o:0,rest:r.rest||60,items}:{role:'warm',label:KIND_ROLE[r.kind],pri:0,o:0,rest:0,items};
   return {focus:'routine',tpl:r.n,est:rtSecs(r),blocks:items.length?[block]:[]};
 }
@@ -435,7 +435,9 @@ function setSaveState(t){document.getElementById('saveState').textContent=t}
 function persist(){if(planCache) planCache.at=Date.now(); state.active=active; state.plan=planCache; if(mode==='ready') store.save({profile:state.profile,sessions:state.sessions,deleted:state.deleted,active,plan:planCache})}
 function saveProfile(){state.profile.updatedAt=new Date().toISOString();persist()}
 function touchProfile(){state.profile.examples=false;saveProfile()}
-function useData(d){state={profile:fixProfile(d.profile||{}),sessions:Array.isArray(d.sessions)?d.sessions:[],deleted:d.deleted||[]}; active=d.active||null; planCache=d.plan||null; rebuildLibrary()}
+// Plans once stored each slot's runner-up exercises ('alts'). Nothing reads them (the swap picker ranks the library live), so drop them.
+const dropAlts=bl=>{(bl||[]).forEach(b=>(b.items||[]).forEach(it=>{delete it.alts}))};
+function useData(d){[d.active&&d.active.plan,d.plan,...((d.profile&&d.profile.templates)||[])].forEach(p=>p&&dropAlts(p.blocks)); state={profile:fixProfile(d.profile||{}),sessions:Array.isArray(d.sessions)?d.sessions:[],deleted:d.deleted||[]}; active=d.active||null; planCache=d.plan||null; rebuildLibrary()}
 // Combine two copies (Drive and unsaved changes, or two devices): every workout from both minus deletions, the more recently edited settings, the more recently touched workout in progress
 function mergeData(a,b){
   const del=new Set([...(a.deleted||[]),...(b.deleted||[])]);
@@ -1057,7 +1059,7 @@ function pick(slot,role,ctx){
   const ranked=list.map(x=>({x,s:scoreEx(x,role,ctx)})).sort((a,b)=>b.s-a.s).map(o=>o.x.id);
   if(!ranked.length) return null;
   ctx.used.add(ranked[0]);
-  return {ex:ranked[0],alts:ranked.slice(1,8)};
+  return {ex:ranked[0]};
 }
 const UP_MUS=['chest','back','shoulders'], LOW_MUS=['quads','glutes','hams'];
 const avgReady=(R,ms)=>ms.reduce((t,m)=>t+R[m].r,0)/ms.length;
@@ -1149,7 +1151,7 @@ function pickQ(slot,qual,role,ctx){
   const h=ctx.has, list=EX.filter(x=>avail(x,h)&&!ctx.used.has(x.id)&&matchPat(x,slot)&&x.q.includes(qual)&&x.p!=='mob'&&(!ctx.cali||isCali(x)));
   if(!list.length) return pick(slot,role,ctx);
   const ranked=list.map(x=>({x,s:scoreEx(x,role,ctx)})).sort((a,b)=>b.s-a.s).map(o=>o.x.id);
-  ctx.used.add(ranked[0]); return {ex:ranked[0],alts:ranked.slice(1,8)};
+  ctx.used.add(ranked[0]); return {ex:ranked[0]};
 }
 function ctxKey(){const p=state.profile;return JSON.stringify([new Date().toDateString(),p.ctx,p.equipment,p.customEq,p.favorites,p.sports,p.muscles,p.balance,p.cali,p.rest,p.units,p.focusBias,p.recSpeed,p.cooked,state.sessions.filter(s=>!s.routine).length,(p.customEx||[]).length])}
 function getPlan(){
@@ -1164,7 +1166,7 @@ const planRole=r=>r==='look'||r==='sport'?'acc':r;
 function substitute(plan,bi,ii,id){
   const bl=plan.blocks[bi], it=bl&&bl.items[ii], x=BYID[id]; if(!it||!x||it.ex===id) return false;
   const d=dose(planRole(bl.role),x); d.sets=bl.role==='warm'?1:it.d.sets;
-  it.alts=[it.ex,...(it.alts||[]).filter(a=>a!==id)]; it.ex=id; it.d=d; delete it.prog; return true;
+  it.ex=id; it.d=d; delete it.prog; return true;
 }
 // One tap from the hold-cap or top-of-range note: swap in the harder progression and remember why, so the plan can say what changed
 function progressItem(plan,bi,ii){
@@ -1178,7 +1180,7 @@ function progLine(it){const f=it.prog&&BYID[it.prog.from], sd=it.prog&&it.prog.s
 function addBlock(plan,id){
   const x=BYID[id]; if(!x) return false;
   const role=x.p==='cond'?'cond':x.p==='power'?'power':x.main?'main':'acc', d=dose(role,x);
-  plan.blocks.push({role,pri:9,o:20,rest:d.rest,items:[{ex:id,alts:[],d}]}); plan.est=plan.blocks.reduce((t,b)=>t+blockSecs(b),0); return true;
+  plan.blocks.push({role,pri:9,o:20,rest:d.rest,items:[{ex:id,d}]}); plan.est=plan.blocks.reduce((t,b)=>t+blockSecs(b),0); return true;
 }
 function removeItem(plan,bi,ii){
   const bl=plan.blocks[bi]; if(!bl||!bl.items[ii]) return false;
@@ -1186,7 +1188,7 @@ function removeItem(plan,bi,ii){
   plan.est=plan.blocks.reduce((t,b)=>t+blockSecs(b),0); return true;
 }
 // Templates: a saved list of blocks (exercises, sets and rest). Weights still come from your history each time.
-const cleanBlocks=bl=>JSON.parse(JSON.stringify(bl)).map(b=>({role:b.role,pri:b.pri,o:b.o,rest:b.rest,items:b.items.map(it=>({ex:it.ex,alts:it.alts||[],d:it.d}))}));
+const cleanBlocks=bl=>JSON.parse(JSON.stringify(bl)).map(b=>({role:b.role,pri:b.pri,o:b.o,rest:b.rest,items:b.items.map(it=>({ex:it.ex,d:it.d}))}));
 function saveTemplate(name){
   const p=state.profile, plan=getPlan(); if(!plan.blocks.length) return;
   p.templates=(p.templates||[]).filter(t=>t.n.toLowerCase()!==name.toLowerCase());
@@ -1448,15 +1450,22 @@ function skipExercise(){
   const nk=nextOpen(active.k); if(nk<0) active.phase='done'; else {active.k=nk; active.phase=active.rest&&active.rest.k===nk?'rest':'set'; initDraft()}
   saveActive(); render();
 }
+// A workout in progress as a saved session, or null when nothing was logged. Also used to recover a workout that a backup
+// caught before it was finished: then it ends at its last logged set.
+function sessionOf(A,end){
+  const log=A&&A.log||{}, ks=Object.keys(log).map(Number).sort((a,b)=>a-b); if(!ks.length) return null;
+  const by=new Map(), rests=A.rests||[];
+  ks.forEach(k=>{const l=log[k]; if(!by.has(l.ex)) by.set(l.ex,[]); const st={w:l.w,r:l.r,t:l.t}; if(l.f) st.f=l.f; by.get(l.ex).push(st)});
+  const dl=A.dl||{}, entries=[...by.entries()].map(([ex,sets])=>{const e={ex,sets}; if(dl[ex]!=null&&Math.max(...sets.map(s=>s.w||0))<=dl[ex]+.01) e.dl=true; return e});
+  end=end||Math.max(A.started,...ks.map(k=>log[k].ts||0));
+  return {id:A.id,ts:new Date(A.started).toISOString(),end:new Date(end).toISOString(),focus:A.focus,tpl:A.tpl||undefined,routine:A.routine||undefined,entries,
+    rest:{n:rests.length,ok:rests.filter(r=>r.a-r.p<=15).length,over:rests.reduce((t,r)=>t+Math.max(0,r.a-r.p),0)}};
+}
 function finishWorkout(save){
   if(save){
-    const by=new Map();
-    Object.keys(active.log).map(Number).sort((a,b)=>a-b).forEach(k=>{const l=active.log[k]; if(!by.has(l.ex)) by.set(l.ex,[]); const st={w:l.w,r:l.r,t:l.t}; if(l.f) st.f=l.f; by.get(l.ex).push(st)});
-    const dl=active.dl||{}, entries=[...by.entries()].map(([ex,sets])=>{const e={ex,sets}; if(dl[ex]!=null&&Math.max(...sets.map(s=>s.w||0))<=dl[ex]+.01) e.dl=true; return e});
-    if(entries.length){
+    const ses=sessionOf(active,Date.now()), entries=ses?ses.entries:[];
+    if(ses){
       const before={}; entries.forEach(e=>{const h=exHistory(e.ex); before[e.ex]=h.length?Math.max(...h.map(x=>x.v)):null});
-      const ses={id:active.id,ts:new Date(active.started).toISOString(),end:new Date().toISOString(),focus:active.focus,tpl:active.tpl||undefined,routine:active.routine||undefined,entries,
-        rest:{n:active.rests.length,ok:active.rests.filter(r=>r.a-r.p<=15).length,over:active.rests.reduce((t,r)=>t+Math.max(0,r.a-r.p),0)}};
       const prevR=state.sessions.filter(s=>!s.routine&&s.rest&&s.rest.n).slice(-6), usual=prevR.length?prevR.reduce((t,s)=>t+s.rest.ok/s.rest.n,0)/prevR.length:null, mine=ses.rest.n?ses.rest.ok/ses.rest.n:null;
       const focus=mine==null?null:usual==null?Math.round(mine*100)+'% on time':mine-usual>.08?'Tighter':usual-mine>.08?'Looser':'Steady';
       state.sessions.push(ses);
@@ -2450,8 +2459,11 @@ document.addEventListener('change',async e=>{
   if(t.id==='importFile'&&t.files[0]){
     try{const j=JSON.parse(await t.files[0].text()); if(!j.profile||!Array.isArray(j.sessions)) throw 0;
       const have=new Set(state.sessions.map(s=>s.id)), add=j.sessions.filter(s=>s&&s.id&&Array.isArray(s.entries)&&!have.has(s.id));
+      // A workout that was still open when the backup was made: save what was logged, unless it's the one open here
+      const open=j.active&&j.active.id&&!have.has(j.active.id)&&!add.some(s=>s.id===j.active.id)&&!(active&&active.id===j.active.id)?sessionOf(j.active):null;
+      if(open) add.push(open);
       state.profile=fixProfile(j.profile); state.sessions=state.sessions.concat(add).sort((a,b)=>a.ts<b.ts?-1:1);
-      saveProfile(); rebuildLibrary(); planCache=null; persist(); toast(`Imported ${add.length} workouts`); render();
+      saveProfile(); rebuildLibrary(); planCache=null; persist(); toast(`Imported ${add.length} workout${add.length===1?"":"s"}${open?`, including the unfinished one from ${new Date(open.ts).toLocaleDateString(undefined,{month:'short',day:'numeric'})}`:''}`); render();
     }catch(_){toast('That file isn’t a Fitness Coach backup.')}
   }
 });
