@@ -418,7 +418,7 @@ function defaultProfile(){return{
   v:1, units:'kg', bw:75,
   equipment:['barbell','rack','bench','dumbbell','kettlebell','cable','pullup','dip','band','box','medball','abwheel','rower','bike'],
   customEq:[], favorites:['bsquat','pullup','bss','farmer'], sports:['skate'], muscles:['shoulders','back','glutes'], balance:55,
-  customEx:[], rest:{main:150,acc:75,ss:60,power:90,core:45}, sound:true,
+  customEx:[], rest:{main:150,acc:75,ss:60,power:90,core:45}, sound:true, idleMin:15,
   ctx:{minutes:60,focus:'auto',sport:'all'}, examples:true, switchGap:5,
   // Training focus per body area (0 Maintain, 1 Normal, 2 Emphasize), recovery speed (index into REC_SPEED) and per-muscle "how cooked" hints
   focusBias:{legs:1,hips:1,core:1,push:1,pull:1,slim:false}, recSpeed:2, cooked:{},
@@ -1347,12 +1347,12 @@ function buildSteps(plan){
 function startWorkout(){
   const plan=JSON.parse(JSON.stringify(getPlan()));
   active={id:uid6(),started:Date.now(),focus:plan.focus,tpl:plan.tpl,est:plan.est,plan,steps:buildSteps(plan),k:0,phase:'set',log:{},rests:[],draft:null};
-  initDraft(); saveActive(); keepAwake(true); audio(); render(); window.scrollTo(0,0);
+  idleFrom=Date.now(); idleRang=false; initDraft(); saveActive(); keepAwake(true); audio(); render(); window.scrollTo(0,0);
 }
 function startRoutine(id){
   const r=ROUTINE_BY[id]; if(!r||active) return; const plan=routinePlan(r); if(!plan.blocks.length){toast('You don’t have the equipment for this one');return}
   active={id:uid6(),started:Date.now(),focus:'routine',routine:r.id,tpl:r.n,est:plan.est,plan,steps:buildSteps(plan),k:0,phase:'set',log:{},rests:[],draft:null};
-  lastSummary=null; selected=null; initDraft(); saveActive(); keepAwake(true); audio(); render(); window.scrollTo(0,0);
+  lastSummary=null; selected=null; idleFrom=Date.now(); idleRang=false; initDraft(); saveActive(); keepAwake(true); audio(); render(); window.scrollTo(0,0);
 }
 // Moving around the workout: steps can be done in any order; "open" steps are neither logged nor skipped
 const isOpen=j=>!active.log[j]&&!active.steps[j].skip;
@@ -1487,7 +1487,7 @@ function beep(f=880,ms=180,n=1){
 }
 let wake=null;
 async function keepAwake(on){try{if(on&&!wake&&'wakeLock' in navigator){wake=await navigator.wakeLock.request('screen');wake.addEventListener('release',()=>wake=null)}if(!on&&wake){await wake.release();wake=null}}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(active)keepAwake(true);clearAlarmNote()}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){if(active)keepAwake(true);clearAlarmNote();poke()}});
 // Lock-screen alarm. A web page can't ring an alarm once the phone puts it to sleep, so the service worker holds the timer's
 // end time and posts a notification then, unless the app is on screen. The page also posts one itself if its own timer fires
 // while hidden. Both use the same tag, so at most one shows. Best on Android with the app installed; see Settings.
@@ -1495,7 +1495,7 @@ const canNotify=()=>'Notification' in window&&'serviceWorker' in navigator;
 const alertsOn=()=>canNotify()&&Notification.permission==='granted';
 const ALARM_TAG='fc-timer';
 let armedKey='';
-function pendingAlarm(){
+function timerAlarm(){
   if(!active) return null;
   if(active.rest){const r=active.rest, c=curItem(r.k);
     return {at:r.start+r.plan*1000,title:r.move?'Move to the next exercise':'Rest is over',body:c?`Next: ${c.x.n}`:'Time for your next set'}}
@@ -1503,6 +1503,18 @@ function pendingAlarm(){
   if(c&&active.workPlan) return {at:active.work+active.workPlan.total*1000,title:'Time’s up',body:`${c.x.n}: hold done`};
   return null;
 }
+// Idle alarm: during a workout, if nothing in the app is touched for profile.idleMin minutes (0 = off), ring to pull you
+// back. Any tap, key or return to the app resets it; it stops with the workout. The deadline only moves when you've been
+// idle 20 seconds or more, so tapping through sets doesn't re-arm the lock-screen alarm on every touch. It can ring up to
+// 20 seconds late, never early.
+const IDLE_SLACK=20000, IDLE_TITLE='Still there?';
+let idleFrom=Date.now(), idleRang=false;
+function poke(){idleRang=false; if(Date.now()-idleFrom>=IDLE_SLACK) idleFrom=Date.now()}
+['pointerdown','keydown','wheel'].forEach(ev=>document.addEventListener(ev,poke,{passive:true,capture:true}));
+function idleAt(){const m=state.profile.idleMin; return active&&m>0?idleFrom+m*60000+IDLE_SLACK:0}
+function idleAlarm(){const at=idleAt(); return at?{at,title:IDLE_TITLE,body:`No taps for ${state.profile.idleMin} minutes. Back to your workout.`}:null}
+// The rest or hold timer's alarm wins until its reminders are done (about a minute after it ends); then the idle one
+function pendingAlarm(){const t=timerAlarm(); return t&&Date.now()<t.at+80000?t:idleAlarm()||t}
 function toSW(msg){navigator.serviceWorker.ready.then(r=>r.active&&r.active.postMessage(msg)).catch(()=>{})}
 function syncAlarm(){
   if(!alertsOn()) return;
@@ -1524,7 +1536,7 @@ function alarmWav(wait){
   return new Blob([b],{type:'audio/wav'});
 }
 function syncLoud(){
-  const a=state.profile.loud&&state.profile.sound&&pendingAlarm(), key=a?a.at+'':'';
+  const a=state.profile.loud&&state.profile.sound&&timerAlarm(), key=a?a.at+'':'';
   if(key===loudKey) return; loudKey=key;
   if(loudEl){loudEl.pause();loudEl=null} if(loudUrl){URL.revokeObjectURL(loudUrl);loudUrl=''}
   const wait=a?(a.at-Date.now())/1000:0; if(wait<=0) return;
@@ -1542,7 +1554,8 @@ function askAlerts(){if(!canNotify()) return; Promise.resolve(Notification.reque
 const FOCUS_LINES=['Phone down. Slow breath in through the nose.','Picture the next set: tight, clean, controlled.','Shake out, sip water, stay at your station.','Drop your shoulders and exhale slowly.','The next set starts when the timer says so.','Think about one cue for the next set.'];
 function tick(){
   syncAlarm(); syncLoud(); if(!active) return;
-  const $=id=>document.getElementById(id), now=Date.now();
+  const $=id=>document.getElementById(id), now=Date.now(), ia=idleAt();
+  if(ia&&now>=ia&&!idleRang){idleRang=true;beep(988,220,3);alarmNote(IDLE_TITLE,`No taps for ${state.profile.idleMin} minutes. Back to your workout.`);toast(`${IDLE_TITLE} Nothing tapped for ${state.profile.idleMin} minutes.`)}
   if($('elapsed')) $('elapsed').textContent=mmss((now-active.started)/1000);
   if(active.rest){
     const r=active.rest, left=r.plan-(now-r.start)/1000;
@@ -1986,6 +1999,8 @@ function viewSettings(){
       <p class="small muted">The timer beeps 10 seconds before the end and again at zero, then counts how far over you go.</p>
       <label class="field" style="max-width:240px">Switch-over between sides<select data-switchgap="1">${opt([0,3,5,8,10,15].map(v=>[v,v?v+' seconds':'None']),state.profile.switchGap)}</select></label>
       <p class="small muted">For holds done on each side, like side planks: the timer runs the first side, gives you this long to switch, then runs the second side.</p>
+      <label class="field" style="max-width:240px">Idle alarm<select data-idlemin="1">${opt([0,5,10,15,20,30].map(v=>[v,v?'After '+v+' minutes':'Off']),state.profile.idleMin)}</select></label>
+      <p class="small muted">During a workout, rings if you haven't touched the app for this long, to pull you back from your phone or a chat. Any tap resets it, and it stops when the workout ends. It uses the beep and lock-screen alerts, not the loud alarm, so your music keeps playing.</p>
       ${canNotify()?`<div class="row"><button class="chip" data-act="alertOn" aria-pressed="${alertsOn()}"${Notification.permission==='default'?'':' disabled'}>${Notification.permission==='granted'?'Lock-screen alerts on':Notification.permission==='denied'?'Alerts blocked in browser settings':'Turn on lock-screen alerts'}</button></div>`:''}
       ${state.profile.sound?`<div class="row"><button class="chip" data-act="loud" aria-pressed="${!!state.profile.loud}">Loud alarm when locked ${state.profile.loud?'on':'off'}</button></div>
       <p class="small muted">Plays the alarm through your phone's media volume even with the screen locked. It pauses your music while a timer runs.</p>`:''}
@@ -2443,6 +2458,7 @@ document.addEventListener('change',async e=>{
   if(d.ctx){p.ctx[d.ctx]=d.ctx==='minutes'?+t.value:t.value;saveProfile();render();return}
   if(d.rest){p.rest[d.rest]=+t.value;saveProfile();return}
   if(d.switchgap){p.switchGap=+t.value;saveProfile();return}
+  if(d.idlemin){p.idleMin=+t.value;saveProfile();return}
   if(d.platebar){render();return}
   if(d.platepairs){const P=p.plates[U()]; P.pairs=Object.assign({},P.pairs); if(+t.value>=PLENTY) delete P.pairs[d.platepairs]; else P.pairs[d.platepairs]=+t.value; saveProfile(); render(); return}
   if(d.balance){p.balance=+t.value;touchProfile();render();return}
