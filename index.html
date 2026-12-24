@@ -937,7 +937,7 @@ const WEEK_SETS={glutes:[[4,6],[8,12],[12,20]],quads:[[4,6],[8,10],[10,12]],hams
   abs:[[4,6],[6,10],[10,14]],chest:[[4,6],[8,12],[12,16]],shoulders:[[4,6],[6,10],[10,14]],back:[[4,6],[10,14],[14,18]],arms:[[2,4],[6,8],[8,12]]};
 const SLIM_MUS=['shoulders','arms'];
 // Core moves that resist bending and twisting (anti-extension, anti-rotation): the slim setting favors these
-const ANTI_CORE=new Set(['plank','sideplank','deadbug','pallof','abwheel','hollow','suitcase','copen']);
+const ANTI_CORE=new Set(['plank','sideplank','deadbug','pallof','abwheel','hollow','suitcase']);
 const bias=()=>state.profile.focusBias;
 function muscleLv(m,b=bias()){
   if(b.slim&&SLIM_MUS.includes(m)) return 0;
@@ -2186,7 +2186,7 @@ function guessPattern(name){
     [/jump|throw|slam|swing|clean|snatch/,'power'],[/carry|farmer/,'carry'],[/calf|tibialis/,'calves'],[/leg curl|hamstring curl/,'hinge'],[/leg extension/,'squat'],
     [/lunge|split squat|step up|single leg|pistol/,'single'],[/squat|leg press|hack/,'squat'],[/deadlift|good morning|hip thrust|glute bridge|back extension|hyperextension|pull through/,'hinge'],
     [/curl/,'arms.bi'],[/tricep|skull|kickback/,'arms.tri'],[/pull ?up|chin ?up|pulldown|pullover/,'vpull'],[/row/,'hpull'],[/face pull|reverse fly|rear delt|pull apart|external rotation/,'shoulder'],
-    [/shoulder press|overhead|military|arnold|lateral raise|front raise|upright|shrug|handstand/,'vpush'],[/bench|chest|push ?up|fly|dip|press/,'hpush'],
+    [/shoulder press|overhead|military|arnold|lateral raise|front raise|upright|shrug|handstand|pike|dip/,'vpush'],[/bench|chest|push ?up|fly|press/,'hpush'],
     [/plank|crunch|sit ?up|ab |abs|oblique|leg raise|knee raise|russian twist|hollow|v up|mountain climber|woodchop/,'core']];
   for(const [re,p] of r) if(re.test(n+' ')) return p;
   return 'core';
