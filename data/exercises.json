@@ -1034,7 +1034,7 @@
   {
     "id": "copen",
     "name": "Copenhagen plank",
-    "pattern": "core",
+    "pattern": "hips",
     "muscles": ["adductors", "abs"],
     "equipment": [["bench"]],
     "tracking": "time",
